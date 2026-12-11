@@ -69,7 +69,7 @@ class scpconn():
         alreadychecked = [x.strip() for x in open(skipfile, 'r').readlines()] if os.path.isfile(skipfile) else []
         if stationid.upper() in alreadychecked:
             log.info(f'skipping {stationid} as marked already-checked')
-            return 
+            return True
         if not skipsftp:
             if not os.path.isfile(locpath):
                 rempath = f'/home/{stationid}/files/event_monitor/{stationid.upper()}_{eventdt}_event.tar.bz2'
@@ -83,27 +83,40 @@ class scpconn():
                 log.info(f'already retrieved data for {stationid}')
         if os.path.isfile(locpath):
             tarf = tarfile.open(locpath, 'r')
-            contents = tarf.getnames()
-            ff_files = [x for x in contents if 'FF_' in x or 'FR_' in x or '.jpg' in x or '.cal' in x or '.config' in x]
-            if len(ff_files) > 0:
-                #print(f'extracting files from {locpath}')
-                for fil in ff_files:
-                    fname = fil[fil.find(stationid.upper()):]
-                    basefname = os.path.basename(fil)
-                    if 'captured_stack.jpg' in fil:
-                        localname = os.path.join(basedir, eventdt, 'stacks', basefname)
-                    elif '.jpg' in fil:
-                        localname = os.path.join(basedir, eventdt, 'jpgs', basefname)
-                    elif '.mp4' in fil:
-                        localname = os.path.join(basedir, eventdt, 'mp4s', basefname)
-                    else:
-                        localname = os.path.join(basedir, eventdt, fname)
-                    if not os.path.isfile(localname):
-                        os.makedirs(os.path.split(localname)[0], exist_ok=True)
-                        buf = tarf.extractfile(fil)
-                        open(localname, 'wb').write(buf.read())
-                        log.info(f'saved {localname}')
-        return 
+            try:
+                contents = tarf.getnames()
+                ff_files = [x for x in contents if 'FF_' in x or 'FR_' in x or '.jpg' in x or '.cal' in x or '.config' in x]
+                if len(ff_files) > 0:
+                    #print(f'extracting files from {locpath}')
+                    for fil in ff_files:
+                        fname = fil[fil.find(stationid.upper()):]
+                        basefname = os.path.basename(fil)
+                        if 'captured_stack.jpg' in fil:
+                            localname = os.path.join(basedir, eventdt, 'stacks', basefname)
+                        elif '.jpg' in fil:
+                            localname = os.path.join(basedir, eventdt, 'jpgs', basefname)
+                        elif '.mp4' in fil:
+                            localname = os.path.join(basedir, eventdt, 'mp4s', basefname)
+                        else:
+                            localname = os.path.join(basedir, eventdt, fname)
+                        if not os.path.isfile(localname):
+                            os.makedirs(os.path.split(localname)[0], exist_ok=True)
+                            buf = tarf.extractfile(fil)
+                            open(localname, 'wb').write(buf.read())
+                            log.info(f'saved {localname}')
+
+                alreadychecked.append(stationid)
+                with open(skipfile,'w') as outf:
+                    outf.write('\n'.join(alreadychecked))
+                
+            except Exception as e:
+                print('problem extracting data, skipping for now')                
+                try:
+                    os.remove(locpath)
+                except Exception as e:
+                    print(e)
+                return False
+        return True
 
     def getEventsByCountry(self, ctry, eventdt, basedir, skipfile, skipsftp=False):
         statlist = self.getFilteredStations(ctry.lower())
